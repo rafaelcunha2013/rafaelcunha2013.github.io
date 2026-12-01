@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Recursive relationships for the value functions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;700&amp;display=swap">
+<style>
+  :root { --chrome: #f3f3f3; --ink: #222; --link: #2F528F; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { --chrome: #1d1f22; --ink: #ddd; --link: #8fb1ea; color-scheme: dark; } }
+  html, body { margin: 0; height: 100%; background: var(--chrome); color: var(--ink);
+    font-family: 'Avenir Next', 'Albert Sans', system-ui, sans-serif; }
+  .deck { display: flex; flex-direction: column; align-items: center; padding: 16px; box-sizing: border-box; }
+  /* the slide: 1280 x 720 CSS px, the 2560 x 1440 clips shown 1:1 on a Retina screen; never taller than the window */
+  .slide { position: relative; width: min(1280px, 100%, calc((100vh - 100px) * 16 / 9)); aspect-ratio: 16 / 9; background: #fff;
+    box-shadow: 0 1px 6px rgba(0,0,0,.25); overflow: hidden; cursor: pointer; container-type: inline-size; }
+  .slide h1 { position: absolute; left: 0; right: 0; top: 2.2cqw; margin: 0; text-align: center; z-index: 2;
+    font-weight: 700; font-size: 3.6cqw; color: #000; letter-spacing: -.005em; }
+  .slide video, .slide img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+  .slide .on { opacity: 1; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; padding: 10px 0; user-select: none; }
+  .bar button { background: #fff; color: #222; border: 1px solid #ccc; border-radius: 6px; min-width: 36px; height: 32px;
+    font-size: 18px; cursor: pointer; }
+  .bar a { color: var(--link); margin-left: 16px; }
+  #count { min-width: 140px; text-align: center; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div class="deck">
+  <div class="slide" id="slide">
+    <h1>Recursive relationships for the value functions</h1>
+  </div>
+  <div class="bar">
+    <button id="prev" aria-label="Previous">‹</button>
+    <span id="count"></span>
+    <button id="next" aria-label="Next">›</button>
+    <a id="slidelink" href="../../lecture-02/#50">← Lecture 2, slide 50</a>
+  </div>
+</div>
+<script>
+// One clip per click. Clip i starts on the last frame of clip i-1, so playing clip i is seamless.
+// Going back shows a still of the last frame. Only the current and the next clip are loaded:
+// loading all of them at once uses up the computer's hardware video decoder.
+const CLIPS = ["S50_0000_00_question", "S50_0001_01_goal", "S50_0002_02_ret_why", "S50_0003_03_ret_name", "S50_0004_04_ret_equation", "S50_0005_05_ret_applied", "S50_0006_06_ret_factor", "S50_0007_07_ret_recognise", "S50_0008_08_ret_next_line", "S50_0009_09_ret_into_line", "S50_0010_10_sum_why", "S50_0011_11_sum_name", "S50_0012_12_sum_equation", "S50_0013_13_sum_applied", "S50_0014_14_sum_next_line", "S50_0015_15_first_term", "S50_0016_te_R_why", "S50_0017_te_R_name", "S50_0018_te_R_equation", "S50_0019_te_R_applied", "S50_0020_te_R_policy", "S50_0021_te_R_next_line", "S50_0022_r_why", "S50_0023_r_name", "S50_0024_r_equation", "S50_0025_r_applied", "S50_0026_r_no_policy", "S50_0027_r_next_line", "S50_0028_second_term", "S50_0029_lin_why", "S50_0030_lin_name", "S50_0031_lin_equation", "S50_0032_lin_applied", "S50_0033_lin_next_line", "S50_0034_te_G_why", "S50_0035_te_G_name", "S50_0036_te_G_equation", "S50_0037_te_G_applied", "S50_0038_te_G_policy", "S50_0039_te_G_next_line", "S50_0040_te2_why", "S50_0041_te2_name", "S50_0042_te2_equation", "S50_0043_te2_applied", "S50_0044_te2_environment", "S50_0045_te2_next_line", "S50_0046_markov_why", "S50_0047_markov_name", "S50_0048_markov_equation", "S50_0049_markov_applied", "S50_0050_markov_next_line", "S50_0051_markov_matters", "S50_0052_v_why", "S50_0053_v_name", "S50_0054_v_equation", "S50_0055_v_applied", "S50_0056_v_next_line", "S50_0057_result", "S50_0058_group_why", "S50_0059_group", "S50_0060_overview"];
+const LAST = CLIPS.length - 1, WAIT = 4000;
+const slide = document.getElementById('slide'), count = document.getElementById('count');
+const vids = new Map(), stills = new Map();
+let k = 0, shown = null;
+
+function video(i) {
+  if (!vids.has(i)) {
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    v.src = 'clips/' + CLIPS[i] + '.mp4';
+    slide.appendChild(v); vids.set(i, v);
+  }
+  return vids.get(i);
+}
+function still(i) {
+  if (!stills.has(i)) {
+    const im = document.createElement('img');
+    im.alt = ''; im.src = 'clips/' + CLIPS[i] + '_last.webp';
+    slide.appendChild(im); stills.set(i, im);
+  }
+  return stills.get(i);
+}
+function prune() {      // free every layer that is neither on screen nor about to be
+  for (const [i, v] of vids) if (v !== shown && i !== k && i !== k + 1) {
+    v.pause(); v.removeAttribute('src'); v.load(); v.remove(); vids.delete(i);
+  }
+  for (const [i, im] of stills) if (im !== shown && Math.abs(i - k) > 1) { im.remove(); stills.delete(i); }
+}
+function only(el) {     // make `el` the one visible layer
+  if (shown && shown !== el) { shown.classList.remove('on'); if (shown.pause) shown.pause(); }
+  el.classList.add('on'); shown = el; prune();
+}
+let run = 0;            // a newer click cancels whatever an older one is still waiting for
+function show(i, play) {
+  const mine = ++run;
+  k = i; count.textContent = 'click ' + i + ' / ' + LAST;
+  const showStill = () => {
+    if (mine !== run) return;
+    const im = still(i);
+    im.decode().catch(() => {}).then(() => { if (mine === run) only(im); });
+  };
+  if (play) {           // the old frame stays up until the clip's first frame is painted: no flash
+    const v = video(i);
+    const giveUp = setTimeout(() => { if (mine === run && shown !== v) { run++; v.pause(); only(still(i)); } }, WAIT);
+    v.addEventListener('playing', () => { clearTimeout(giveUp); if (mine === run) only(v); else v.pause(); }, { once: true });
+    v.addEventListener('error', () => { clearTimeout(giveUp); showStill(); }, { once: true });
+    v.currentTime = 0;
+    v.play().catch(e => { if (e.name !== 'AbortError') { clearTimeout(giveUp); showStill(); } });
+  } else showStill();
+  prune();
+  if (i < LAST) video(i + 1);
+  still(i); if (i > 0) still(i - 1);
+}
+const next = () => { if (k < LAST) show(k + 1, true); };
+const prev = () => { if (k > 0) show(k - 1, false); };
+slide.addEventListener('click', next);
+document.getElementById('next').addEventListener('click', next);
+document.getElementById('prev').addEventListener('click', prev);
+document.addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('a, button') && e.key === ' ') return;   // space presses a focused button
+  if (['ArrowRight', ' ', 'PageDown'].includes(e.key)) { e.preventDefault(); next(); }
+  if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); prev(); }
+});
+show(0, false);
+// opened from the slides (#from=50.3): the link goes back to that step of the slide
+const from = location.hash.match(/^#from=(\d+(?:\.\d+)?)$/);
+if (from) document.getElementById('slidelink').href = '../../lecture-02/#' + from[1];
+</script>
+</body>
+</html>
