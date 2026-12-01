@@ -315,6 +315,7 @@
     deck.classList.toggle("in-review", inReview(i));
     const h = "#" + (i + 1) + (k ? "." + k : "");
     if (location.hash !== h) history.replaceState(null, "", h);
+    showDerivation();
   }
 
   function next() {
@@ -346,6 +347,24 @@
     ret = null;
     show(r.i, r.k, false);
   }
+
+  // step-by-step derivations: ../derivations/links.json maps lecture folder -> slide number (the one after #) -> page
+  let derivations = {};
+  const dlink = document.createElement("a");
+  dlink.className = "deriv"; dlink.textContent = "Step-by-step derivation \u2192"; dlink.hidden = true;
+  dlink.addEventListener("keydown", e => { if (e.key === "Enter") e.stopPropagation(); });   // follow the link, not next()
+  document.getElementById("next").after(dlink);
+  function showDerivation() {
+    const d = derivations[cur + 1];
+    dlink.hidden = !d;
+    if (!d) return;
+    dlink.href = "../derivations/" + d.page + "/#from=" + (cur + 1) + (step ? "." + step : "");
+    dlink.title = d.title;
+  }
+  fetch("../derivations/links.json").then(r => r.ok ? r.json() : {}).then(all => {
+    derivations = all[(location.pathname.match(/lecture-\d+/) || [""])[0]] || {};
+    showDerivation();
+  }).catch(() => {});   // no list (e.g. a deck opened as a local file): no link
 
   function fromHash() {
     const m = location.hash.match(/^#(\d+)(?:\.(\d+))?$/);
